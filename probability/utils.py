@@ -6,7 +6,6 @@ import ipywidgets as widgets
 from ipywidgets import interact_manual
 
 
-
 class your_bday:
     def __init__(self) -> None:
         fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(10, 4))
@@ -214,3 +213,279 @@ class third_bday_problem:
         self.n_students = 0
         self.match = False
         self.ax.clear()
+
+
+
+class MontyHallGame:
+    def __init__(self) -> None:
+        # Create figure and axes
+        self.fig, (self.ax, self.results_ax) = plt.subplots(1, 2, figsize=(10, 4))
+
+        # Track statistics
+        self.memory_wins = {"switch": 0, "stay": 0}
+        self.memory_games = {"switch": 0, "stay": 0}
+        self.games_finished = 0
+
+        # Door positions (for text placement)
+        self.prize_coordinates = [-0.15, 0.85, 1.85]
+
+        # Initialize game
+        self.start()
+
+        # Connect click handler
+        self.fig.canvas.mpl_connect("button_press_event", self.on_click)
+
+    # -------------------- Game Setup --------------------
+    def start(self) -> None:
+        """Start or reset a game round."""
+        self.ax.clear()
+
+        # Reset game state
+        self.doors, self.winner_index = self._init_monty_hall()
+        self.prizes = ["CAR" if d == 1 else "GOAT" for d in self.doors]
+        self.choice = None
+        self.final_choice = None
+        self.first_pick = True
+        self.game_over = False
+        self.illegal_move = False
+
+        # Draw doors
+        self._draw_doors([10, 10, 10], ["brown"]*3, ["black"]*3, [1]*3,
+                         title="New game started, pick any door.")
+
+    # -------------------- Click Handling --------------------
+    def on_click(self, event):
+        """Handle mouse clicks on the plot."""
+        if event.inaxes != self.ax:
+            return
+
+        if self.game_over:
+            # Restart game on click after game over
+            self.start()
+            return
+
+        if self.first_pick:
+            self._handle_first_pick(event.xdata)
+        else:
+            self._handle_second_pick(event.xdata)
+
+        if not self.illegal_move:
+            self._update_bar_chart()
+
+    def _handle_first_pick(self, x_coord):
+        self.choice = self._get_door_from_click(x_coord)
+
+    def _handle_second_pick(self, x_coord):
+        self.final_choice = self._get_door_from_click(x_coord)
+
+        # Prevent picking the opened door
+        if self.final_choice == self.opened_door:
+            self.ax.set_title("You selected the opened door. This game doesn't count.")
+            self.illegal_move = True
+            self.game_over = True
+
+    # -------------------- Visualization --------------------
+    def _draw_doors(self, values, colors, edge_colors, linewidths, title=""):
+        """Helper to draw the door bars."""
+        door_numbers = ["Door 1", "Door 2", "Door 3"]
+        self.ax.bar(door_numbers, values, color=colors, width=0.6,
+                    edgecolor=edge_colors, linewidth=linewidths)
+        self.ax.set_title(title)
+        self.ax.set_ylim(0, 12)
+
+    def _update_bar_chart(self):
+        if self.first_pick:
+            # Highlight chosen door
+            values = [10, 10, 10]
+            colors = ["brown"] * 3
+            edge_colors = ["black"] * 3
+            linewidths = [1, 1, 1]
+
+            edge_colors[self.choice] = "red"
+            linewidths[self.choice] = 5
+
+            # Host opens a goat door
+            self.opened_door = self._open_door()
+            colors[self.opened_door] = "gray"
+
+            # Show opened prize text
+            self.ax.clear()
+            self.ax.text(self.prize_coordinates[self.opened_door], 5,
+                         self.prizes[self.opened_door])
+            self._draw_doors(values, colors, edge_colors, linewidths,
+                             title=f"You chose door {self.choice+1}, "
+                                   f"host opened door {self.opened_door+1}.\n"
+                                   "Decide your final door.")
+            self.first_pick = False
+
+        else:  # Final pick
+            values = [10, 10, 10]
+            colors = ["gray"] * 3
+            colors[self.winner_index] = "green"
+
+            edge_colors = ["black"] * 3
+            linewidths = [1] * 3
+            edge_colors[self.final_choice] = "red"
+            linewidths[self.final_choice] = 5
+
+            self.ax.clear()
+            for i in range(3):
+                self.ax.text(self.prize_coordinates[i], 5, self.prizes[i])
+            self._draw_doors(values, colors, edge_colors, linewidths,
+                             title=self._final_message())
+
+            self.game_over = True
+            self._update_stats()
+            self._update_results_chart()
+
+    # -------------------- Game Logic --------------------
+    def _init_monty_hall(self):
+        doors = np.array([0, 0, 0])
+        winner_index = np.random.randint(0, 3)
+        doors[winner_index] = 1
+        return doors, winner_index
+
+    def _open_door(self):
+        openable_doors = [i for i in range(3) if i not in (self.winner_index, self.choice)]
+        return np.random.choice(openable_doors)
+
+    def _get_door_from_click(self, x_coord):
+        """Map x coordinate to a door index."""
+        if -0.3 <= x_coord <= 0.3:
+            return 0
+        elif 0.7 <= x_coord <= 1.3:
+            return 1
+        elif 1.7 <= x_coord <= 2.3:
+            return 2
+        return None
+
+    def _final_message(self):
+        switch = self.choice != self.final_choice
+        result = self.prizes[self.final_choice]
+        msg = "switched" if switch else "stayed"
+        return f"You {msg} to door #{self.final_choice+1}\nYou got a {result}"
+
+    # -------------------- Stats Tracking --------------------
+    def _update_stats(self):
+        self.games_finished += 1
+        switched = self.choice != self.final_choice
+        key = "switch" if switched else "stay"
+        self.memory_wins[key] += self.doors[self.final_choice]
+        self.memory_games[key] += 1
+
+    def _update_results_chart(self):
+        self.results_ax.clear()
+        self.results_ax.set_title(
+            f"Games finished: {self.games_finished}\n"
+            f"Switches: {self.memory_games['switch']}, "
+            f"Stays: {self.memory_games['stay']}"
+        )
+
+        # Safe division
+        switch_rate = (self.memory_wins["switch"] / self.memory_games["switch"]
+                       if self.memory_games["switch"] > 0 else 0)
+        stay_rate = (self.memory_wins["stay"] / self.memory_games["stay"]
+                     if self.memory_games["stay"] > 0 else 0)
+
+        self.results_ax.scatter(["switch", "stay"], [switch_rate, stay_rate], s=350)
+        self.results_ax.set_ylim(0, 1)
+    
+
+
+def success_rate_plot(f):
+    def _plot(switch, n_iterations):
+        wins = 0
+        # iterations = 1000
+
+        for _ in range(n_iterations):
+                wins += f(switch=switch)
+
+        win_rate = wins / n_iterations
+        loss_rate = 1 - win_rate
+
+        fig, ax = plt.subplots(1, 1, figsize=(10, 4))
+        ax.pie(
+            [win_rate, loss_rate],
+            labels=["Win a car", "Win... a goat?"],
+            colors=sns.color_palette("pastel")[2:],
+            autopct="%.0f%%",
+        )
+
+        msg = "always" if switch else "never"
+        ax.set_title(f"Win rate if you {msg} switch doors ({n_iterations} simulations)")
+        plt.show()
+        
+    def _plot_generalized(switch, n_iterations, n = 3, k = 1):
+        wins = 0
+        # iterations = 1000
+
+        for _ in range(n_iterations):
+            try:
+                wins += f(switch=switch, n = n, k = k)
+            except ValueError:
+                print("n is the number of doors and k is the amount of doors the host opens. Since you have already picked one door, k has to be at most n-2, so there is at least one openable door after the host open the k doors.")
+                return
+
+        win_rate = wins / n_iterations
+        loss_rate = 1 - win_rate
+
+        fig, ax = plt.subplots(1, 1, figsize=(12, 4))
+        ax.pie(
+            [win_rate, loss_rate],
+            labels=["Win a car", "Win... a goat?"],
+            colors=sns.color_palette("pastel")[2:],
+            autopct="%.0f%%",
+        )
+
+        msg = "always" if switch else "never"
+        ax.set_title(f"Win rate if you {msg} switch doors ({n_iterations} simulations)")
+        plt.show()
+
+
+    n_iterations_selection = widgets.SelectionSlider(
+        options=[1, 10, 100, 1000],
+        value=1,
+        description="# iterations",
+        disabled=False,
+        continuous_update=False,
+        orientation="horizontal",
+        readout=True,
+    )
+
+    strategy_selection = widgets.RadioButtons(
+        options=[True, False],
+        value=False,
+        description="Switch Doors?",
+        disabled=False,
+    )
+    
+    if f.__qualname__ == 'monty_hall':
+        
+        interact_manual(
+        _plot, switch=strategy_selection, n_iterations=n_iterations_selection,
+    )
+        
+    
+        
+    if f.__qualname__ == 'generalized_monty_hall':
+        
+        disabled = False
+
+        n_selection = widgets.SelectionSlider(
+        options=range(3,101),
+        value=3,
+        description="n",
+        disabled=disabled,
+    )
+        
+        
+        k_selection = widgets.SelectionSlider(
+        options=range(0,99),
+        value=1,
+        description="k",
+        disabled=disabled,
+    )
+        
+        interact_manual(
+        _plot_generalized, switch=strategy_selection, n_iterations=n_iterations_selection, n = n_selection, k = k_selection
+    )
