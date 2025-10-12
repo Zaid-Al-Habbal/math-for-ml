@@ -5,6 +5,7 @@ description = "Add your description here"
 readme = "README.md"
 requires-python = ">=3.13"
 dependencies = [
+    "folium>=0.20.0",
     "ipympl>=0.9.7",
     "jax>=0.7.2",
     "matplotlib>=3.10.6",
